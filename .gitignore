@@ -1,0 +1,7 @@
+
+# 二进制依赖由 Scripts/fetch-bundled-dependencies.py 在构建时下载
+Vendor/StikJIT/idevice/libidevice_ffi.a
+Resources/BundledRuntime/LiveExec32.ipa
+Scripts/__pycache__/
+build/
+*.ipa

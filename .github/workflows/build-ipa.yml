@@ -1,0 +1,110 @@
+name: 构建 LiveContainer（微珠+内置JIT）IPA
+
+# 云端编译：改名分段构建 + 打包成可侧载的 LiveContainer.ipa
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SCHEME: LiveContainer
+  ARCHIVE: build/LiveContainer.xcarchive
+
+jobs:
+  build:
+    name: xcodebuild 归档并打包 IPA
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: 选择 Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.2'
+
+      - name: 检出源码
+        uses: actions/checkout@v6
+
+      - name: 补齐子模块源码（litehook / fishhook）
+        run: |
+          set -e
+          rm -rf litehook fishhook
+          git clone --depth 1 https://github.com/LiveContainer/litehook litehook
+          git clone --depth 1 https://github.com/LiveContainer/fishhook fishhook
+
+      - name: 还原二进制依赖（libidevice_ffi.a / LiveExec32.ipa）
+        run: |
+          set -e
+          python3 -c "import hashlib,sys;print('python ok')"
+          python3 Scripts/fetch-bundled-dependencies.py
+          ls -l Vendor/StikJIT/idevice/libidevice_ffi.a Resources/BundledRuntime/LiveExec32.ipa
+
+      - name: 归档（不签名）
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project LiveContainer.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos -arch arm64 \
+            -archivePath "$ARCHIVE" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log
+
+      - name: 失败时打印关键错误
+        if: failure()
+        run: |
+          echo "==== 编译错误 ===="
+          grep -n -i -C 4 "error:" build.log | head -250 || tail -n 120 build.log
+
+      - name: 打包 IPA（ad-hoc 签名 + entitlements）
+        run: |
+          set -e
+          bash ci/make-ipa.sh "$ARCHIVE" "$PWD/LiveContainer.ipa"
+          ls -lh LiveContainer.ipa
+          unzip -l LiveContainer.ipa | head -20
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-ipa
+          path: LiveContainer.ipa
+          if-no-files-found: error
+
+      - name: 上传构建日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build.log
+          if-no-files-found: warn
+
+  publish:
+    name: 发布到 Release（可直接下载）
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 下载 IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: LiveContainer-ipa
+
+      - name: 发布
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: widget-jit-build
+          name: LiveContainer 微珠版 + 内置 JIT（简体中文）
+          body: |
+            自动构建产物，ad-hoc 签名，可直接用 SideStore / AltStore 安装。
+
+            提交：${{ github.sha }}
+          prerelease: true
+          files: LiveContainer.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
