@@ -35,6 +35,15 @@ jobs:
           git clone --depth 1 https://github.com/LiveContainer/litehook litehook
           git clone --depth 1 https://github.com/LiveContainer/fishhook fishhook
 
+      - name: 还原 OpenSSL（ZSign 依赖）
+        run: |
+          set -e
+          mkdir -p OpenSSL/Frameworks
+          curl -sSL --retry 4 --retry-all-errors -o /tmp/openssl.zip \
+            https://github.com/krzyzanowskim/OpenSSL/releases/download/3.6.5000/OpenSSL.xcframework.zip
+          unzip -q -o /tmp/openssl.zip -d OpenSSL/Frameworks
+          ls -d OpenSSL/Frameworks/OpenSSL.xcframework
+
       - name: 还原二进制依赖（libidevice_ffi.a / LiveExec32.ipa）
         run: |
           set -e
