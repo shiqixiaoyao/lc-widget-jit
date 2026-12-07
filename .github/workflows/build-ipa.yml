@@ -44,6 +44,15 @@ jobs:
           # ditto 会保留 framework 里的符号链接与签名属性，unzip 会破坏签名
           ditto -x -k /tmp/openssl.zip OpenSSL/Frameworks
           ls -d OpenSSL/Frameworks/OpenSSL.xcframework
+          # 工程里 FRAMEWORK_SEARCH_PATHS 还指向 Frameworks/iphoneos，
+          # 从 xcframework 里取一份 arm64 slice 兜底，避免链接期找不到 OpenSSL.framework
+          mkdir -p OpenSSL/Frameworks/iphoneos
+          slice=$(find OpenSSL/Frameworks/OpenSSL.xcframework -maxdepth 2 -type d -name 'OpenSSL.framework' | grep 'ios-arm64' | head -1)
+          if [ -n "$slice" ]; then
+            rm -rf OpenSSL/Frameworks/iphoneos/OpenSSL.framework
+            cp -R "$slice" OpenSSL/Frameworks/iphoneos/
+          fi
+          find OpenSSL/Frameworks -maxdepth 3 -type d | head -12
 
       - name: 还原二进制依赖（libidevice_ffi.a / LiveExec32.ipa）
         run: |
