@@ -250,7 +250,7 @@ struct BuiltInJITSetupView: View {
                 Section {
                     Label(LCUtils.strataCanDebug() ? "调试权限可用" : "缺少调试权限，需要重新签名",
                           systemImage: LCUtils.strataCanDebug() ? "checkmark.shield" : "exclamationmark.shield")
-                        .foregroundStyle(LCUtils.strataCanDebug() ? .primary : .orange)
+                        .foregroundStyle(LCUtils.strataCanDebug() ? Color.primary : Color.orange)
                 } header: {
                     Text("签名检查")
                 }
